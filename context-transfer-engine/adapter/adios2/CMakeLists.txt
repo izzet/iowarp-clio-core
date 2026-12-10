@@ -55,6 +55,17 @@ else()
   message(STATUS "ADIOS2 adapter: MPI support disabled")
 endif()
 
+# The engine subclasses adios2::core::Engine, so it needs the ADIOS2 core
+# library at load time. adios2::adios2 does not pull it in, and hosts that load
+# the core privately (e.g. the ADIOS2 Python bindings) leave its symbols
+# unresolved, so ADIOS2 reports "Couldn't find engine plugin named iowarp".
+if(TARGET adios2::core)
+  target_link_libraries(iowarp_engine PUBLIC adios2::core)
+endif()
+if(MPI_CXX_FOUND AND TARGET adios2::core_mpi)
+  target_link_libraries(iowarp_engine PUBLIC adios2::core_mpi)
+endif()
+
 # -----------------------------------------------------------------------------
 # Add Target(s) to CMake Install
 # -----------------------------------------------------------------------------
