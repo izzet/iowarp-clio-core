@@ -119,6 +119,10 @@ typedef int (*MPI_File_set_info_t)(MPI_File fh, MPI_Info info);
 typedef int (*MPI_File_get_amode_t)(MPI_File fh, int* amode);
 typedef int (*MPI_File_set_atomicity_t)(MPI_File fh, int flag);
 typedef int (*MPI_File_get_atomicity_t)(MPI_File fh, int* flag);
+typedef int (*MPI_File_set_errhandler_t)(MPI_File file, MPI_Errhandler errhandler);
+typedef int (*MPI_File_get_errhandler_t)(MPI_File file, MPI_Errhandler* errhandler);
+typedef int (*MPI_File_get_group_t)(MPI_File fh, MPI_Group* group);
+typedef int (*MPI_File_preallocate_t)(MPI_File fh, MPI_Offset size);
 typedef int (*MPI_File_set_view_t)(MPI_File fh, MPI_Offset disp,
                                    MPI_Datatype etype, MPI_Datatype filetype,
                                    const char* datarep, MPI_Info info);
@@ -202,6 +206,14 @@ class MpiioApi : public RealApi {
   MPI_File_set_atomicity_t MPI_File_set_atomicity = nullptr;
   /** MPI_File_get_atomicity */
   MPI_File_get_atomicity_t MPI_File_get_atomicity = nullptr;
+  /** MPI_File_set_errhandler */
+  MPI_File_set_errhandler_t MPI_File_set_errhandler = nullptr;
+  /** MPI_File_get_errhandler */
+  MPI_File_get_errhandler_t MPI_File_get_errhandler = nullptr;
+  /** MPI_File_get_group */
+  MPI_File_get_group_t MPI_File_get_group = nullptr;
+  /** MPI_File_preallocate */
+  MPI_File_preallocate_t MPI_File_preallocate = nullptr;
   /** MPI_File_set_view */
   MPI_File_set_view_t MPI_File_set_view = nullptr;
   /** MPI_File_delete */
@@ -300,6 +312,14 @@ class MpiioApi : public RealApi {
     MPI_File_get_atomicity =
         (MPI_File_get_atomicity_t)dlsym(real_lib_, "MPI_File_get_atomicity");
     REQUIRE_API(MPI_File_get_atomicity)
+    MPI_File_set_errhandler = (MPI_File_set_errhandler_t)dlsym(real_lib_, "MPI_File_set_errhandler");
+    REQUIRE_API(MPI_File_set_errhandler)
+    MPI_File_get_errhandler = (MPI_File_get_errhandler_t)dlsym(real_lib_, "MPI_File_get_errhandler");
+    REQUIRE_API(MPI_File_get_errhandler)
+    MPI_File_get_group = (MPI_File_get_group_t)dlsym(real_lib_, "MPI_File_get_group");
+    REQUIRE_API(MPI_File_get_group)
+    MPI_File_preallocate = (MPI_File_preallocate_t)dlsym(real_lib_, "MPI_File_preallocate");
+    REQUIRE_API(MPI_File_preallocate)
     MPI_File_set_view =
         (MPI_File_set_view_t)dlsym(real_lib_, "MPI_File_set_view");
     REQUIRE_API(MPI_File_set_view)
