@@ -4,9 +4,8 @@
 This adapter provides integration between IOWarp's Context Transfer Engine (CTE) and ADIOS2 through a plugin engine interface.
 
 ## Status
-**Implementation Complete - Compilation Blocked by ADIOS2 Installation Issue**
-
-The adapter code has been fully implemented and updated to work with the current CTE API. However, compilation is currently blocked by a broken ADIOS2 installation in the conda environment.
+The adapter builds and writes with ADIOS2 2.11.0 (tested with C++ and Python writers). The `Variable<T>()` header
+syntax issue of some ADIOS2 versions under C++20 is avoided by building the engine as C++17 (see `CMakeLists.txt`).
 
 ## Build Configuration
 
@@ -25,28 +24,32 @@ cmake --preset=debug -DCLIO_CTE_ENABLE_ADIOS2_ADAPTER=ON
 make iowarp_engine
 ```
 
-## Known Issues
+## Usage
 
-### ADIOS2 Installation Issue
-The ADIOS2 installation in the current conda environment has broken headers. The `Variable.h` header contains incorrect C++ syntax:
-
-```cpp
-// INCORRECT (current ADIOS2 headers):
-template <class T>
-class Variable {
-    Variable<T>(const std::string &name, ...);  // ❌ Wrong
-    ~Variable<T>() = default;                    // ❌ Wrong
-};
-
-// CORRECT C++ syntax should be:
-template <class T>
-class Variable {
-    Variable(const std::string &name, ...);     // ✅ Correct
-    ~Variable() = default;                       // ✅ Correct
-};
+Writer, via an ADIOS2 XML config:
+```xml
+<io name="SimulationOutput">
+  <engine type="Plugin">
+    <parameter key="PluginName" value="iowarp"/>
+    <parameter key="PluginLibrary" value="iowarp_engine"/>
+    <parameter key="Tag" value="gs.bp"/>   <!-- optional CTE tag name; default: the engine name -->
+  </engine>
+</io>
 ```
+- Set `ADIOS2_PLUGIN_PATH` to the directory holding `libiowarp_engine.so` (e.g. `<prefix>/lib`).
+- The CLIO runtime must be running, and the client must find the same config (`CLIO_CLIENT_CONF`).
+- Each `Put` of a variable in step `n` (1-based) on rank `r` becomes blob `<var>_step_<n>_rank_<r>` in the tag.
 
-**Workaround**: Install a different version of ADIOS2 or patch the headers.
+## Known Limitations
+
+- **No variable metadata is stored.** `InquireVariable` returns no variable, so readers must `DefineVariable`
+  themselves with the writer's shape and count.
+- **Reads are per rank and whole-blob.** A `Get` on rank `r` reads blob `<var>_step_<n>_rank_<r>` from offset 0
+  with size `prod(count) * sizeof(T)`. The selection's start is not used. A reader therefore needs the writer's
+  rank count and per-rank counts; other decompositions need their own redistribution.
+- **Steps advance by `BeginStep`.** Call `BeginStep` once per written step to reach a given step. ADIOS2's
+  `Plugin` engine does not forward `CurrentStep`, which throws "Engine Plugin does not support CurrentStep";
+  readers that rely on it (e.g. iowarp-gray-scott's `pdf_calc`) do not run unchanged.
 
 ## Implementation Details
 
