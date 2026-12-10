@@ -80,6 +80,8 @@ struct MpiToken {
   int amode = 0;
   int atomic = 0;
   FileView view;
+  MPI_Errhandler errhandler = MPI_ERRORS_RETURN;  // the MPI default for files
+  MPI_Group group = MPI_GROUP_NULL;                // group of the open's comm
 };
 
 /**
@@ -228,10 +230,11 @@ class MpiioShim {
     return flags;
   }
 
-  MPI_File Wrap(int fd, int amode) {
+  MPI_File Wrap(int fd, int amode, MPI_Group group) {
     auto *t = new MpiToken();
     t->fd = fd;
     t->amode = amode;
+    t->group = group;
     MPI_File fh = reinterpret_cast<MPI_File>(t);
     std::lock_guard<std::mutex> g(mu_);
     files_[fh] = t;
@@ -260,6 +263,9 @@ class MpiioShim {
       return -1;
     }
     int fd = it->second->fd;
+    if (it->second->group != MPI_GROUP_NULL) {
+      MPI_Group_free(&it->second->group);
+    }
     delete it->second;
     files_.erase(it);
     return fd;
@@ -577,7 +583,9 @@ int CLIO_CTE_DECL(MPI_File_open)(MPI_Comm comm, const char *filename, int amode,
     if (fd < 0) {
       return ErrnoToMpi(errno);
     }
-    *fh = Shim().Wrap(fd, amode);
+    MPI_Group group = MPI_GROUP_NULL;
+    MPI_Comm_group(comm, &group);
+    *fh = Shim().Wrap(fd, amode, group);
     return MPI_SUCCESS;
   }
   return real_api->MPI_File_open(comm, filename, amode, info, fh);
@@ -936,6 +944,52 @@ int CLIO_CTE_DECL(MPI_File_set_view)(MPI_File fh, MPI_Offset disp,
   }
   return CLIO_CTE_MPIIO_API->MPI_File_set_view(fh, disp, etype, filetype,
                                                datarep, info);
+}
+
+// Handle-level calls. Without these, a clio:: handle reaches the real MPI
+// library, which dereferences it as its own file object and crashes (e.g.
+// mpi4py calls MPI_File_set_errhandler right after every open).
+
+int CLIO_CTE_DECL(MPI_File_set_errhandler)(MPI_File file,
+                                           MPI_Errhandler errhandler) {
+  if (MpiToken* t = Shim().TokenOf(file)) {
+    // Recorded only: this layer returns error codes and never invokes the
+    // handler. No reference is taken, as for the other recorded settings.
+    t->errhandler = errhandler;
+    return MPI_SUCCESS;
+  }
+  return CLIO_CTE_MPIIO_API->MPI_File_set_errhandler(file, errhandler);
+}
+
+int CLIO_CTE_DECL(MPI_File_get_errhandler)(MPI_File file,
+                                           MPI_Errhandler* errhandler) {
+  if (MpiToken* t = Shim().TokenOf(file)) {
+    *errhandler = t->errhandler;
+    return MPI_SUCCESS;
+  }
+  return CLIO_CTE_MPIIO_API->MPI_File_get_errhandler(file, errhandler);
+}
+
+int CLIO_CTE_DECL(MPI_File_get_group)(MPI_File fh, MPI_Group* group) {
+  if (MpiToken* t = Shim().TokenOf(fh)) {
+    // A new handle to the open's group; the caller frees it.
+    return MPI_Group_union(t->group, MPI_GROUP_EMPTY, group);
+  }
+  return CLIO_CTE_MPIIO_API->MPI_File_get_group(fh, group);
+}
+
+int CLIO_CTE_DECL(MPI_File_preallocate)(MPI_File fh, MPI_Offset size) {
+  int fd = Shim().FdOf(fh);
+  if (fd >= 0) {
+    // Grows the file to at least size bytes; never shrinks it.
+    auto n = CLIO_CFS_CLIENT->SizeFd(fd);
+    if (n < 0) return ErrnoToMpi(errno);
+    if (static_cast<MPI_Offset>(n) >= size) return MPI_SUCCESS;
+    return (CLIO_CFS_CLIENT->FtruncateFd(fd, static_cast<off_t>(size)) == 0)
+               ? MPI_SUCCESS
+               : ErrnoToMpi(errno);
+  }
+  return CLIO_CTE_MPIIO_API->MPI_File_preallocate(fh, size);
 }
 
 int CLIO_CTE_DECL(MPI_File_delete)(const char* filename, MPI_Info info) {
