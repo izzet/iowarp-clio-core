@@ -68,6 +68,10 @@ The adapter has been updated to work with the current CTE API:
 The adapter creates a bridge between ADIOS2's plugin engine interface and IOWarp's CTE:
 
 1. **ADIOS2 File → CTE Tag**: Each ADIOS2 file/session maps to a CTE tag
+   - The tag name is the engine parameter `Tag` if set, otherwise the engine name. Through ADIOS2's
+     `Plugin` engine the engine name is the plugin name, so set `Tag` (e.g. to the output file name) to keep
+     the blobs of different files or runs apart:
+     `io.SetParameters({{"PluginName", "iowarp"}, {"PluginLibrary", "iowarp_engine"}, {"Tag", "gs.bp"}});`
 2. **ADIOS2 Variable → CTE Blob**: Each variable write becomes a blob in CTE
 3. **Step Management**: ADIOS2 steps are encoded in blob names
 

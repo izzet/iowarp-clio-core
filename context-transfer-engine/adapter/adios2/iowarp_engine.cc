@@ -178,10 +178,17 @@ void IowarpEngine::Init_() {
   }
 
   // Create or get tag for this ADIOS file/session
-  // Use the engine name as the tag name
+  // Use the "Tag" engine parameter as the tag name if given, else the engine
+  // name. Through the ADIOS2 Plugin engine the engine name is the plugin name,
+  // so without "Tag" every file written through the plugin shares one tag.
+  std::string tag_name = m_Name;
+  auto tag_param = m_IO.m_Parameters.find("Tag");
+  if (tag_param != m_IO.m_Parameters.end() && !tag_param->second.empty()) {
+    tag_name = tag_param->second;
+  }
   try {
-    HLOG(kDebug, "[IowarpEngine] About to create Tag with name={}", m_Name);
-    current_tag_ = std::make_unique<clio::cte::core::Tag>(m_Name);
+    HLOG(kDebug, "[IowarpEngine] About to create Tag with name={}", tag_name);
+    current_tag_ = std::make_unique<clio::cte::core::Tag>(tag_name);
     HLOG(kDebug, "[IowarpEngine] Tag created successfully");
     open_ = true;
   } catch (const std::exception &e) {
